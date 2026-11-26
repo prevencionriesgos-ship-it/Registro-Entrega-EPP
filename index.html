@@ -42,11 +42,11 @@ canvas{width:100%;height:150px;border:1px dashed var(--mut);border-radius:8px;ba
 <nav id="nav"></nav>
 <main id="app"></main>
 <script>
-/* ===== CONFIGURACION: pega tus datos aqui ===== */
+/* ===== CONFIGURACION ===== */
 const FIREBASE_CONFIG={apiKey:"AIzaSyAucNhrwiuBrjz5oNguVIiBly0AsBCleww",authDomain:"entrega-epp-f02b2.firebaseapp.com",projectId:"entrega-epp-f02b2",appId:"1:471633604402:web:298f8686014e017f56712b"};
-const SHEETS_URL="https://script.google.com/macros/s/AKfycbwAiDe_bCQO_b5Ol02fqRwoYc7N-tGlE7EvEQuNMWnO2eX6Oa4RYg1QebGI6-_J4mt3_w/exec";            // URL de la aplicacion web de Apps Script (termina en /exec)
-const SHEETS_KEY="PREVENCION1234"; // igual a KEY en Code.gs
-/* ============================================== */
+const SHEETS_URL="https://script.google.com/macros/s/AKfycbwAiDe_bCQO_b5Ol02fqRwoYc7N-tGlE7EvEQuNMWnO2eX6Oa4RYg1QebGI6-_J4mt3_w/exec";
+const SHEETS_KEY="PREVENCION1234";
+/* ========================= */
 function mir(col,op,id,data){if(!SHEETS_URL)return;const d={...(data||{})};delete d.firma;
  fetch(SHEETS_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain"},body:JSON.stringify({key:SHEETS_KEY,col,op,id,data:d})}).catch(()=>{})}
 function wrap(fs){return{collection:n=>{const c=fs.collection(n);return{
@@ -73,7 +73,7 @@ function nav(){$("#nav").innerHTML=TABS.map(([k,n])=>`<button data-k="${k}" clas
  $("#nav").onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;msg=null;render()}}}
 
 function render(){nav();const a=$("#app");
- if(!db){a.innerHTML='<div class="card">No se pudo conectar a la base de datos. Abre el enlace con tu sesión de Claude.</div>';return}
+ if(!db){a.innerHTML='<div class="card">Sin conexión con la base de datos.</div>';return}
  ({stock:vStock,kpi:vKpi,cat:vCat,fact:vFact,ent:vEnt,hoja:vHoja,trab:vTrab,resp:vResp})[tab](a);}
 
 function note(){return msg?`<div class="msg ${msg.e?"err":""}">${esc(msg.t)}</div>`:""}
@@ -151,21 +151,20 @@ function vTrab(a){a.innerHTML=`<div class="card"><b>Agregar trabajador</b><label
 const sub=(name,set)=>db.collection(name).onSnapshot(s=>{set(s.docs.map(d=>({...d.data(),id:d.id})));
  if(!(tab==="ent"||tab==="fact"||tab==="trab"||tab==="cat")||document.activeElement===document.body)render()},()=>{$("#st").textContent="Error de datos"});
 
-function vResp(a){a.innerHTML=`<div class='card'><b>Respaldo</b><p class='mut'>Los datos viven en Firestore${SHEETS_URL?' y se copian a Google Sheets':''}. Aqu\u00ed puedes bajar o cargar una copia completa.</p><button class='btn' id='bx'>Descargar copia (JSON)</button> <button class='btn sec' id='bs'>Reenviar todo a Google Sheets</button><label>Importar copia o datos iniciales (JSON)</label><input type='file' id='bi' accept='.json'>${note()}</div>`;
+function vResp(a){a.innerHTML=`<div class='card'><b>Respaldo</b><p class='mut'>Los datos viven en Firestore${SHEETS_URL?' y se copian a Google Sheets':''}. Aquí puedes bajar o cargar una copia completa.</p><button class='btn' id='bx'>Descargar copia (JSON)</button> <button class='btn sec' id='bs'>Reenviar todo a Google Sheets</button><label>Importar copia o datos iniciales (JSON)</label><input type='file' id='bi' accept='.json'>${note()}</div>`;
 $('#bx').onclick=()=>{const o={workers:{},invoices:{},deliveries:{},catalog:{}};[['workers',W],['invoices',I],['deliveries',D],['catalog',C]].forEach(([n,arr])=>arr.forEach(x=>{const {id,...r}=x;o[n][id]=r}));const b=new Blob([JSON.stringify(o)],{type:'application/json'}),l=document.createElement('a');l.href=URL.createObjectURL(b);l.download='respaldo-epp-'+new Date().toISOString().slice(0,10)+'.json';l.click()};
 $('#bs').onclick=async()=>{if(!SHEETS_URL){msg={t:'Falta configurar SHEETS_URL en el archivo.',e:1};return render()}for(const [n,arr] of [['workers',W],['catalog',C],['invoices',I],['deliveries',D]])for(const x of arr){const {id,...r}=x;mir(n,'set',id,r);await new Promise(z=>setTimeout(z,500))}msg={t:'Datos reenviados a Google Sheets.'};render()};
-$('#bi').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of ['workers','catalog','invoices','deliveries'])for(const [id,r] of Object.entries(o[c]||{})){await db.collection(c).doc(id).set(r);n++}msg={t:'Importados '+n+' registros.'}}catch(x){msg={t:'No se pudo importar el archivo.',e:1}}render()}}
+$('#bi').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());const L=[];for(const c of ['workers','catalog','invoices','deliveries'])for(const [id,r] of Object.entries(o[c]||{}))L.push([c,id,r]);let n=0;msg={t:'Importando 0 de '+L.length+'…'};render();for(const [c,id,r] of L){await Promise.race([db.collection(c).doc(id).set(r),new Promise((_,j)=>setTimeout(()=>j(new Error('Firestore no responde: revisa que la base de datos esté creada y las reglas publicadas')),15000))]);n++;if(n%5===0){msg={t:'Importando '+n+' de '+L.length+'…'};render()}}msg={t:'Importados '+n+' registros.'}}catch(x){msg={t:'Falló la importación: '+(x&&x.message||x),e:1}}render()}}
 
-function login(){$('#nav').innerHTML='';$('#st').textContent='Ingreso';$('#app').innerHTML=`<div class='card'><b>Ingresar</b><label>Correo</label><input id='lu' type='email' autocomplete='username'><label>Contrase\u00f1a</label><input id='lp' type='password' autocomplete='current-password'><button class='btn' id='lg'>Entrar</button><div id='le' class='msg err' style='display:none'></div></div>`;
-$('#lg').onclick=async()=>{try{await firebase.auth().signInWithEmailAndPassword($('#lu').value.trim(),$('#lp').value)}catch(e){$('#le').style.display='block';$('#le').textContent='Correo o contrase\u00f1a incorrectos.'}}}
+function login(){$('#nav').innerHTML='';$('#st').textContent='Ingreso';$('#app').innerHTML=`<div class='card'><b>Ingresar</b><label>Correo</label><input id='lu' type='email' autocomplete='username'><label>Contraseña</label><input id='lp' type='password' autocomplete='current-password'><button class='btn' id='lg'>Entrar</button><div id='le' class='msg err' style='display:none'></div></div>`;
+$('#lg').onclick=async()=>{try{await firebase.auth().signInWithEmailAndPassword($('#lu').value.trim(),$('#lp').value)}catch(e){$('#le').style.display='block';$('#le').textContent='Correo o contraseña incorrectos.'}}}
 let started=false;
 (function(){if(FIREBASE_CONFIG.projectId==="PEGAR"){$('#st').textContent='Falta configurar Firebase';$('#app').innerHTML="<div class='card'>Abre index.html y pega tu firebaseConfig en la parte de CONFIGURACION.</div>";return}
  firebase.initializeApp(FIREBASE_CONFIG);const au=firebase.auth(),fs=firebase.firestore();
  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
  au.onAuthStateChanged(u=>{if(!u){db=null;return login()}
-  db=wrap(fs);$('#st').innerHTML=esc(u.email)+" \u00b7 <a href='#' id='so'>Salir</a>";$('#so').onclick=e=>{e.preventDefault();au.signOut().then(()=>location.reload())};
+  db=wrap(fs);$('#st').innerHTML=esc(u.email)+" · <a href='#' id='so'>Salir</a>";$('#so').onclick=e=>{e.preventDefault();au.signOut().then(()=>location.reload())};
   if(!started){started=true;sub("workers",x=>W=x);sub("invoices",x=>I=x);sub("deliveries",x=>D=x);sub("catalog",x=>C=x)}render()})})();
-
 </script>
 </body>
 </html>
