@@ -50,7 +50,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fd=t=>new Date(t).toLocaleDateString("es-CL"),ft=t=>new Date(t).toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});
 const TABS=[["asig","Asignar herramientas"],["reg","Registros"],["trab","Hoja por trabajador"]];
 function note(){return msg?`<div class="msg ${msg.e?"err":""}">${esc(msg.t)}</div>`:""}
-function nav(){$("#nav").innerHTML=TABS.map(([k,n])=>`<button data-k="${k}" class="${k===tab?"on":""}">${n}</button>`).join("");$("#nav").onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;msg=null;brigVer=null;render()}}}
+function nav(){$("#nav").innerHTML=`<button data-k="volver">\u2190 Entrega EPP</button>`+TABS.map(([k,n])=>`<button data-k="${k}" class="${k===tab?"on":""}">${n}</button>`).join("");$("#nav").onclick=e=>{const k=e.target.dataset.k;if(k==="volver"){if(formDirty&&!confirm("Tienes cambios sin guardar. \u00bfVolver igual?"))return;location.href="index.html";return}if(k){tab=k;msg=null;brigVer=null;render()}}}
 function render(){nav();const a=$("#app");if(!db){a.innerHTML='<div class="card">Sin conexión con la base de datos.</div>';return}({asig:vAsig,reg:vReg,trab:vTrabH})[tab](a)}
 const BR={
 fusion:{titulo:"CHECK LIST DE REVISIÓN DE BRIGADAS",campos:["Empresa aliada","Supervisor","Técnico","Ayudante","Vehículo (modelo, año)","Patente","Licencia de conducir","Estado vehículo","Kilometraje","Estado neumáticos","Revisión técnica","Gases","Estado mecánica"],
