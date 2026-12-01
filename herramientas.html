@@ -48,10 +48,10 @@ const SIGMIN=120;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fd=t=>new Date(t).toLocaleDateString("es-CL"),ft=t=>new Date(t).toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});
-const TABS=[["asig","Asignar herramientas"],["reg","Registros"],["trab","Hoja por trabajador"],["fact","Facturas"],["stock","Stock"]];
+const TABS=[["asig","Asignar herramientas"],["reg","Registros"],["trab","Hoja por trabajador"],["pend","Por devolver"],["fact","Facturas"],["stock","Stock"]];
 function note(){return msg?`<div class="msg ${msg.e?"err":""}">${esc(msg.t)}</div>`:""}
 function nav(){$("#nav").innerHTML=`<button data-k="volver">\u2190 Entrega EPP</button>`+TABS.map(([k,n])=>`<button data-k="${k}" class="${k===tab?"on":""}">${n}</button>`).join("");$("#nav").onclick=e=>{const k=e.target.dataset.k;if(k==="volver"){if(formDirty&&!confirm("Tienes cambios sin guardar. \u00bfVolver igual?"))return;location.href="index.html";return}if(k){tab=k;msg=null;brigVer=null;render()}}}
-function render(){nav();const a=$("#app");if(!db){a.innerHTML='<div class="card">Sin conexión con la base de datos.</div>';return}({asig:vAsig,reg:vReg,trab:vTrabH,fact:vHFact,stock:vHStock})[tab](a)}
+function render(){nav();const a=$("#app");if(!db){a.innerHTML='<div class="card">Sin conexión con la base de datos.</div>';return}({asig:vAsig,reg:vReg,trab:vTrabH,pend:vPend,fact:vHFact,stock:vHStock})[tab](a)}
 const BR={
 fusion:{titulo:"CHECK LIST DE REVISIÓN DE BRIGADAS",campos:["Empresa aliada","Supervisor","Técnico","Ayudante","Vehículo (modelo, año)","Patente","Licencia de conducir","Estado vehículo","Kilometraje","Estado neumáticos","Revisión técnica","Gases","Estado mecánica"],
 secs:[
@@ -137,6 +137,21 @@ function vHStock(a){if(HFerr)return hfBlock(a);
  const R=[...m.values()].sort((x,y)=>x.item.localeCompare(y.item,'es')),u=R.reduce((s,r)=>s+r.qty,0),g=R.reduce((s,r)=>s+r.gasto,0);
  a.innerHTML=`<div class='kpis'><div class='kpi'><b>${R.length}</b><span>Tipos de herramienta</span></div><div class='kpi'><b>${u}</b><span>Unidades en stock</span></div><div class='kpi'><b>${clp(g)}</b><span>Total facturado (neto)</span></div></div>
  <div class='card tw'><b>Stock de herramientas</b><p class='mut' style='font-size:12px;margin:4px 0'>Unidades ingresadas por facturas. Las asignaciones a brigadas no descuentan, porque las herramientas se devuelven.</p><table><tr><th>Herramienta</th><th>Stock</th><th>Último precio</th><th>Total gastado</th></tr>${R.map(r=>`<tr><td>${esc(r.item)}</td><td><b>${r.qty}</b></td><td>${r.pr?clp(r.pr):'—'}</td><td>${r.gasto?clp(r.gasto):'—'}</td></tr>`).join('')||'<tr><td colspan=4 class=mut>Sin stock. Registra una factura primero.</td></tr>'}</table></div>`}
+
+let pendTec='',pendAll=false;
+function vPend(a){const m=new Map(),T=new Map();
+ for(const d of B){const tv=(d.campos.find(c=>c.k==='Técnico')||{}).v||'',t=nm0(tv);if(!t)continue;T.set(t,tv);const ent=d.mov!=='Recepción';
+  for(const x of d.secs)for(const i of x.items){if(i.est!=='SI')continue;const q=i.cant==null?1:+i.cant;if(!q)continue;const k=t+'||'+nm0(i.n),r=m.get(k)||{t,item:i.n,ent:0,dev:0,last:''};if(ent)r.ent+=q;else r.dev+=q;if(d.ts>r.last)r.last=d.ts;m.set(k,r)}}
+ let R=[...m.values()].map(r=>({...r,pen:r.ent-r.dev}));if(pendTec)R=R.filter(r=>r.t===pendTec);
+ const tp=R.reduce((s,r)=>s+Math.max(r.pen,0),0),nt=new Set(R.filter(r=>r.pen>0).map(r=>r.t)).size;
+ if(!pendAll)R=R.filter(r=>r.pen!==0);
+ R.sort((x,y)=>x.t.localeCompare(y.t,'es')||x.item.localeCompare(y.item,'es'));
+ a.innerHTML=`<div class='card noprint'><label>Técnico</label><select id='ptc'><option value=''>Todos</option>${[...T.entries()].sort((x,y)=>x[1].localeCompare(y[1],'es')).map(([k,v])=>`<option value="${esc(k)}" ${k===pendTec?'selected':''}>${esc(v)}</option>`).join('')}</select><label style='display:flex;gap:6px;align-items:center'><input type='checkbox' id='pal' style='width:auto' ${pendAll?'checked':''}> Mostrar también lo ya devuelto</label><button class='btn' id='ppr'>Imprimir / guardar PDF</button></div>
+ <div class='kpis noprint'><div class='kpi'><b>${tp}</b><span>Unidades por devolver</span></div><div class='kpi'><b>${nt}</b><span>Técnicos con pendientes</span></div></div>
+ <div class='card'><table class='ft'><tr><td style='width:22%;text-align:center'><img src='${LOGO}' alt='P&amp;T Systems' style='height:60px;max-width:100%'></td><td style='text-align:center'><b>HERRAMIENTAS ENTREGADAS Y POR DEVOLVER<br>BODEGA</b></td><td>Emitida: ${fd(Date.now())}</td></tr></table>
+ <div class='tw'><table class='ft'><tr><th>Técnico</th><th>Herramienta</th><th>Entregado</th><th>Devuelto</th><th>Pendiente</th><th>Estado</th><th>Último movimiento</th></tr>${R.map(r=>`<tr><td>${esc(T.get(r.t))}</td><td>${esc(r.item)}</td><td>${r.ent}</td><td>${r.dev}</td><td class='${r.pen>0?'low':''}'><b>${r.pen}</b></td><td>${r.pen>0?'Por devolver':r.pen<0?'Devuelto de más':'Devuelto'}</td><td>${fd(r.last)}</td></tr>`).join('')||'<tr><td colspan=7 class=mut>No hay herramientas por devolver.</td></tr>'}</table></div>
+ <p class='mut' style='font-size:12px'>Entregado y devuelto se calculan con las asignaciones registradas como Entrega y Recepción (solo los ítems marcados SI), agrupadas por técnico.</p></div>`;
+ $('#ptc').onchange=e=>{pendTec=e.target.value;render()};$('#pal').onchange=e=>{pendAll=e.target.checked;render()};$('#ppr').onclick=()=>print()}
 
 const sub=(name,set)=>db.collection(name).onSnapshot(s=>{set(s.docs.map(d=>({...d.data(),id:d.id})));if(!(formDirty&&(tab==="asig"||tab==="fact")))render()},()=>{$("#st").textContent="Error de datos"});
 function login(){$('#nav').innerHTML='';$('#st').textContent='Ingreso';$('#app').innerHTML=`<div class='card'><b>Ingresar</b><label>Correo</label><input id='lu' type='email' autocomplete='username' autocapitalize='none' autocorrect='off' spellcheck='false'><label>Contraseña</label><input id='lp' type='password' autocomplete='current-password' autocapitalize='none' autocorrect='off' spellcheck='false'><label style='display:flex;gap:6px;align-items:center'><input type='checkbox' id='sp' style='width:auto'> Ver contraseña</label><button class='btn' id='lg'>Entrar</button><div id='le' class='msg err' style='display:none'></div></div>`;
